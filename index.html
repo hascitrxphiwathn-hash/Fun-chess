@@ -1,0 +1,1279 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dog vs Cat Chess Arena</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐶</text></svg>">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=Itim&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <style>
+        body { font-family: 'Inter', 'Itim', sans-serif; }
+        .sheet-scrollbar::-webkit-scrollbar { width: 8px; height: 8px; }
+        .sheet-scrollbar::-webkit-scrollbar-track { background: #f1f1f1; }
+        .sheet-scrollbar::-webkit-scrollbar-thumb { background: #c1c1c1; border-radius: 4px; }
+        .selected-sq { background-color: rgba(59,130,246,0.5) !important; }
+        .dot-indicator { width:18px; height:18px; background-color:rgba(16,185,129,0.45); border-radius:50%; }
+        .capture-ring { position:absolute; inset:3px; border:3px solid rgba(239,68,68,0.85); border-radius:9999px; pointer-events:none; box-sizing:border-box; }
+        .king-in-check { box-shadow: inset 0 0 0 4px rgba(220,38,38,0.9); animation: checkPulse 1s ease-in-out infinite; }
+        @keyframes checkPulse { 0%,100% { box-shadow: inset 0 0 0 4px rgba(220,38,38,0.9); } 50% { box-shadow: inset 0 0 0 4px rgba(220,38,38,0.4); } }
+        #chessboard, #chessboard * { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+        @keyframes fadeIn { from{opacity:0;transform:scale(0.95)} to{opacity:1;transform:scale(1)} }
+        .animate-fade-in { animation: fadeIn 0.25s ease forwards; }
+        @keyframes splashOut { from{opacity:1} to{opacity:0; visibility:hidden;} }
+        .splash-hide { animation: splashOut 0.5s ease forwards; }
+        @keyframes floatPiece { 0%,100%{transform:translateY(0) rotate(0deg);} 50%{transform:translateY(-14px) rotate(8deg);} }
+        .splash-float { animation: floatPiece 3.2s ease-in-out infinite; }
+        .splash-float-delay { animation: floatPiece 3.6s ease-in-out infinite; animation-delay: 0.6s; }
+        @keyframes pulseSoft { 0%,100%{transform:scale(1);} 50%{transform:scale(1.04);} }
+        .splash-pulse { animation: pulseSoft 1.8s ease-in-out infinite; }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen text-slate-800 flex flex-col">
+
+<!-- Splash / Intro Screen -->
+<div id="splash-screen" class="fixed inset-0 z-[200] bg-gradient-to-br from-amber-500 via-orange-500 to-amber-600 flex flex-col items-center justify-center text-center px-6 overflow-hidden">
+    <div class="absolute top-[12%] left-[10%] text-6xl md:text-7xl opacity-90 splash-float select-none pointer-events-none">🐶</div>
+    <div class="absolute bottom-[14%] right-[10%] text-6xl md:text-7xl opacity-90 splash-float-delay select-none pointer-events-none">🐈</div>
+    <div class="absolute top-[18%] right-[14%] text-3xl md:text-4xl opacity-60 splash-float-delay select-none pointer-events-none">🦴</div>
+    <div class="absolute bottom-[20%] left-[12%] text-3xl md:text-4xl opacity-60 splash-float select-none pointer-events-none">🐟</div>
+
+    <span class="text-7xl md:text-8xl mb-4 splash-pulse">♟️</span>
+    <h1 class="text-3xl md:text-5xl font-extrabold text-white tracking-tight drop-shadow-md mb-3">
+        Dog vs Cat Chess Arena
+    </h1>
+    <p class="text-amber-50 text-sm md:text-base max-w-md mb-10 leading-relaxed">
+        ศึกหมากรุกตูบปะทะเหมียว 🐶 🆚 🐈<br>
+        เล่นกับ AI, เพื่อนข้างๆ หรือเล่นออนไลน์ — พร้อม Leaderboard บน Google Sheets
+    </p>
+    <button id="splash-enter-btn"
+        class="bg-white text-orange-600 hover:bg-amber-50 font-extrabold text-lg px-10 py-4 rounded-2xl shadow-xl transition-all transform hover:-translate-y-1 active:scale-95 flex items-center gap-2.5">
+        <i class="fa-solid fa-play"></i> เข้าสู่เกม
+    </button>
+    <p class="text-amber-100/80 text-xs mt-5">
+        <i class="fa-solid fa-volume-high mr-1"></i> เปิดเสียงเพลงพื้นหลังเมื่อกดเข้าเกม
+    </p>
+</div>
+
+<header class="bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center space-x-3">
+            <span class="text-3xl">🐶</span>
+            <div>
+                <h1 class="text-xl md:text-2xl font-bold tracking-tight">Dog vs Cat Chess Arena</h1>
+                <p class="text-xs text-amber-100">ศึกหมากรุกตูบปะทะเหมียว — ระบบ Leaderboard บน Google Sheets</p>
+            </div>
+            <span class="text-3xl">🐈</span>
+        </div>
+        <div class="flex items-center space-x-3 bg-amber-600/40 px-3 py-1.5 rounded-full text-sm">
+            <button id="music-toggle-btn" title="เปิด/ปิดเพลง" class="hover:opacity-80 transition">
+                <i class="fa-solid fa-music"></i>
+            </button>
+            <span class="border-l border-amber-400/50 h-4"></span>
+            <span id="sheet-status" class="flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-yellow-300 animate-pulse" id="status-dot"></span>
+                <span id="status-text">กำลังเชื่อมต่อ Sheets...</span>
+            </span>
+            <span class="border-l border-amber-400/50 h-4"></span>
+            <span id="user-display-name" class="font-semibold text-amber-50">ผู้เล่นไร้นาม</span>
+        </div>
+    </div>
+</header>
+
+<main class="max-w-7xl mx-auto px-4 py-6 w-full flex-grow grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- LEFT: Player Setup + Leaderboard -->
+    <section class="lg:col-span-5 flex flex-col gap-6">
+
+        <!-- Player Name -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
+            <h3 class="text-lg font-bold text-slate-700 mb-3 flex items-center gap-2">
+                <i class="fa-solid fa-user-gear text-amber-500"></i> ตั้งชื่อผู้เล่น
+            </h3>
+            <div class="flex gap-2">
+                <input type="text" id="username-input" placeholder="ใส่ชื่อของคุณ..."
+                    class="flex-grow px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 text-sm font-semibold" maxlength="15">
+                <button id="save-username-btn"
+                    class="bg-amber-500 hover:bg-amber-600 text-white px-5 py-2 rounded-xl text-sm font-semibold shadow transition-all">
+                    บันทึก
+                </button>
+            </div>
+            <p class="text-xs text-slate-400 mt-2">
+                <i class="fa-solid fa-circle-info mr-1"></i>
+                ชื่อจะถูกบันทึกใน Google Sheets เมื่อเล่นครบเกม
+            </p>
+        </div>
+
+        <!-- Game Mode Buttons -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
+            <h3 class="text-lg font-bold text-slate-700 mb-4 flex items-center gap-2">
+                <i class="fa-solid fa-gamepad text-orange-500"></i> เลือกโหมดเกม
+            </h3>
+            <div class="grid grid-cols-2 gap-3">
+                <button id="play-ai-btn"
+                    class="bg-gradient-to-br from-slate-700 to-slate-800 hover:from-slate-800 hover:to-slate-900 text-white p-4 rounded-xl shadow-md transition-all font-bold flex flex-col items-center gap-1.5 text-sm transform hover:-translate-y-0.5">
+                    <i class="fa-solid fa-robot text-xl text-amber-400"></i>
+                    สู้กับ AI (ออฟไลน์)
+                </button>
+                <button id="play-local-btn"
+                    class="bg-gradient-to-br from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white p-4 rounded-xl shadow-md transition-all font-bold flex flex-col items-center gap-1.5 text-sm transform hover:-translate-y-0.5">
+                    <i class="fa-solid fa-users text-xl"></i>
+                    2 ผู้เล่น (เครื่องเดียว)
+                </button>
+            </div>
+            <button id="play-online-btn"
+                class="mt-3 w-full bg-gradient-to-br from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white p-4 rounded-xl shadow-md transition-all font-bold flex items-center justify-center gap-2 text-sm transform hover:-translate-y-0.5">
+                <i class="fa-solid fa-wifi text-lg"></i>
+                เล่นออนไลน์ (คนละเครื่อง) 🌐
+            </button>
+            <p class="text-xs text-slate-400 mt-3 text-center">
+                <i class="fa-solid fa-cloud mr-1 text-green-400"></i>
+                คะแนนบันทึกลง Google Sheets อัตโนมัติหลังจบเกม
+            </p>
+        </div>
+
+        <!-- Google Sheets Leaderboard UI -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col flex-grow">
+            <!-- Sheets Topbar -->
+            <div class="bg-white border-b border-slate-200 px-4 py-2.5 flex items-center justify-between">
+                <div class="flex items-center space-x-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 48 48">
+                        <path fill="#0f9d58" d="M29 4H10a2 2 0 0 0-2 2v36a2 2 0 0 0 2 2h28a2 2 0 0 0 2-2V15L29 4z"/>
+                        <path fill="#87ceac" d="M28 15V4l12 11z"/>
+                        <path fill="#fff" d="M14 22h20v2H14zm0 5h20v2H14zm0 5h12v2H14z"/>
+                    </svg>
+                    <span class="font-bold text-sm text-slate-700">DogCat_Leaderboard — Google Sheets</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="refresh-lb-btn" title="รีเฟรชคะแนน"
+                        class="text-slate-400 hover:text-green-600 transition-colors text-xs flex items-center gap-1">
+                        <i class="fa-solid fa-rotate-right"></i>
+                    </button>
+                    <div class="bg-[#0f9d58] text-white px-2 py-0.5 rounded text-[10px] uppercase font-semibold">Live</div>
+                </div>
+            </div>
+            <!-- Sheets Menu bar mock -->
+            <div class="bg-[#f3f3f3] border-b border-slate-300 px-3 py-1 flex items-center gap-4 text-xs text-slate-600 overflow-x-auto select-none whitespace-nowrap">
+                <span class="font-medium text-slate-400">ไฟล์</span>
+                <span class="font-medium text-slate-400">แก้ไข</span>
+                <span class="font-medium text-slate-400">มุมมอง</span>
+                <span class="font-bold text-green-700">=SORT(leaderboard,score,DESC)</span>
+            </div>
+            <!-- Sheets Grid -->
+            <div class="overflow-x-auto sheet-scrollbar flex-grow">
+                <table class="w-full text-left text-xs border-collapse">
+                    <thead>
+                        <tr class="bg-slate-100 text-slate-500 border-b border-slate-300">
+                            <th class="w-8 border-r border-slate-300 text-center py-1.5 select-none font-bold text-slate-400"></th>
+                            <th class="px-3 py-1.5 border-r border-slate-300 uppercase tracking-wide">A (ผู้เล่น)</th>
+                            <th class="px-3 py-1.5 border-r border-slate-300 uppercase tracking-wide text-center">B (ชนะ)</th>
+                            <th class="px-3 py-1.5 border-r border-slate-300 uppercase tracking-wide text-center">C (แพ้)</th>
+                            <th class="px-3 py-1.5 uppercase tracking-wide text-center font-bold text-emerald-700">D (คะแนน)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="sheets-leaderboard-body">
+                        <tr class="border-b border-slate-200">
+                            <td class="bg-slate-100 text-center border-r border-slate-300 text-slate-400 py-2">1</td>
+                            <td colspan="4" class="text-center py-5 text-slate-400">
+                                <i class="fa-solid fa-spinner animate-spin mr-1"></i> กำลังโหลดจาก Sheets...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <!-- Bottom bar -->
+            <div class="bg-[#f3f3f3] border-t border-slate-300 px-3 py-1.5 flex items-center gap-2 text-xs text-slate-500">
+                <div class="bg-white border border-slate-300 rounded px-2 py-0.5 font-bold text-[#0f9d58] flex items-center gap-1">
+                    <i class="fa-solid fa-table-cells text-xs"></i> แผ่นงาน 1
+                </div>
+                <span class="text-[10px] text-slate-400 ml-auto" id="lb-last-update">—</span>
+            </div>
+        </div>
+
+    </section>
+
+    <!-- RIGHT: Chess Game -->
+    <section class="lg:col-span-7 flex flex-col gap-6">
+
+        <!-- Game State Card -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
+            <div class="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                    <span id="game-mode-badge"
+                        class="bg-slate-100 text-slate-700 font-bold px-3 py-1 rounded-full text-xs uppercase">
+                        ยังไม่ได้เลือกโหมด
+                    </span>
+                    <div id="game-status-label" class="text-xl font-bold text-slate-800 mt-1">
+                        ยินดีต้อนรับสู่สังเวียน! 🏟️
+                    </div>
+                </div>
+                <div id="active-game-actions" class="hidden gap-2">
+                    <button id="resign-btn"
+                        class="bg-red-50 hover:bg-red-100 text-red-600 px-4 py-2 rounded-xl text-xs font-bold border border-red-200 transition-colors">
+                        <i class="fa-solid fa-flag mr-1"></i> ยอมแพ้
+                    </button>
+                    <button id="exit-game-btn"
+                        class="bg-slate-100 hover:bg-slate-200 text-slate-600 px-4 py-2 rounded-xl text-xs font-bold transition-colors">
+                        <i class="fa-solid fa-arrow-right-from-bracket mr-1"></i> ออก
+                    </button>
+                </div>
+            </div>
+            <!-- Players info -->
+            <div id="opponents-panel" class="hidden grid-cols-2 gap-4 mt-4 pt-4 border-t border-slate-100 text-sm">
+                <div class="flex items-center space-x-2.5 p-2 rounded-xl bg-orange-50/50 border border-orange-100">
+                    <span class="text-2xl">🐶</span>
+                    <div>
+                        <p class="text-xs text-slate-400 font-bold">ฝั่งเจ้าตูบ (ขาว)</p>
+                        <p id="player-white-name" class="font-bold text-slate-700">—</p>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-2.5 p-2 rounded-xl bg-slate-50 border border-slate-200">
+                    <span class="text-2xl">🐈</span>
+                    <div>
+                        <p class="text-xs text-slate-400 font-bold">ฝั่งเจ้าเหมียว (ดำ)</p>
+                        <p id="player-black-name" class="font-bold text-slate-700">—</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Chess Board -->
+        <div id="game-board-section" class="relative flex flex-col items-center bg-white rounded-2xl p-4 md:p-6 shadow-md border border-slate-100">
+            <!-- Result overlay -->
+            <div id="checkmate-banner"
+                class="hidden absolute inset-0 bg-slate-900/90 backdrop-blur-sm z-50 rounded-2xl flex flex-col items-center justify-center p-6 text-center animate-fade-in text-white">
+                <span id="banner-emoji" class="text-7xl mb-4">🏆</span>
+                <h2 id="banner-title" class="text-3xl font-extrabold mb-2">จบเกม!</h2>
+                <p id="banner-desc" class="text-slate-300 max-w-sm mb-2 text-sm"></p>
+                <p id="banner-sheet-note" class="text-green-300 text-xs mb-6">
+                    <i class="fa-solid fa-cloud-arrow-up mr-1"></i> กำลังบันทึกคะแนนลง Google Sheets...
+                </p>
+                <button id="banner-close-btn"
+                    class="bg-amber-500 hover:bg-amber-600 text-white font-bold px-6 py-2.5 rounded-xl shadow-lg transition-transform active:scale-95">
+                    ตกลง
+                </button>
+            </div>
+
+            <!-- Board -->
+            <div class="w-full max-w-[480px] aspect-square bg-slate-200 rounded-xl overflow-hidden shadow-inner border-4 border-slate-300 relative select-none">
+                <div id="chessboard" class="grid grid-cols-8 grid-rows-8 w-full h-full"></div>
+            </div>
+
+            <!-- Legend -->
+            <div class="w-full max-w-[480px] mt-4 p-3 bg-slate-50 border border-slate-100 rounded-xl text-xs text-slate-600">
+                <p class="font-bold mb-1.5 text-slate-700"><i class="fa-solid fa-circle-info mr-1 text-amber-500"></i> ตัวหมาก</p>
+                <p class="mb-2 flex items-center gap-3 text-[11px]">
+                    <span class="flex items-center gap-1"><span class="inline-block w-3 h-3 rounded-full bg-emerald-500/60"></span> เดินได้</span>
+                    <span class="flex items-center gap-1"><span class="inline-block w-3 h-3 rounded-full border-2 border-red-500"></span> กินได้</span>
+                </p>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <span class="font-bold text-amber-600">ฝั่งตูบ (ขาว):</span>
+                        <div class="flex flex-wrap gap-1 mt-0.5">
+                            <span class="bg-white px-1.5 py-0.5 rounded border">🦴 เบี้ย</span>
+                            <span class="bg-white px-1.5 py-0.5 rounded border">🏠 เรือ</span>
+                            <span class="bg-white px-1.5 py-0.5 rounded border">🎾 ม้า</span>
+                            <span class="bg-white px-1.5 py-0.5 rounded border">🥩 บิชอป</span>
+                            <span class="bg-white px-1.5 py-0.5 rounded border">🐕 ควีน</span>
+                            <span class="bg-white px-1.5 py-0.5 rounded border">👑 คิง</span>
+                        </div>
+                    </div>
+                    <div>
+                        <span class="font-bold text-slate-700">ฝั่งเหมียว (ดำ):</span>
+                        <div class="flex flex-wrap gap-1 mt-0.5">
+                            <span class="bg-white px-1.5 py-0.5 rounded border">🐟 เบี้ย</span>
+                            <span class="bg-white px-1.5 py-0.5 rounded border">🐈 เรือ</span>
+                            <span class="bg-white px-1.5 py-0.5 rounded border">🧶 ม้า</span>
+                            <span class="bg-white px-1.5 py-0.5 rounded border">🥛 บิชอป</span>
+                            <span class="bg-white px-1.5 py-0.5 rounded border">🐈‍⬛ ควีน</span>
+                            <span class="bg-white px-1.5 py-0.5 rounded border">🦁 คิง</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </section>
+</main>
+
+<footer class="bg-slate-800 text-slate-400 py-4 mt-8 text-center text-xs">
+    <p>© 2026 Dog vs Cat Chess Arena — Powered by Google Sheets & GitHub Pages</p>
+</footer>
+
+<!-- Online Room Modal -->
+<div id="online-modal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
+        <div class="flex items-center justify-between mb-5">
+            <h3 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                <i class="fa-solid fa-wifi text-blue-500"></i> เล่นออนไลน์
+            </h3>
+            <button id="online-modal-close" class="text-slate-400 hover:text-slate-600 text-xl">✕</button>
+        </div>
+
+        <!-- Step 1: Choose role -->
+        <div id="online-step-choose" class="">
+            <p class="text-sm text-slate-500 mb-4 text-center">เลือกว่าจะสร้างห้องหรือเข้าร่วมห้อง</p>
+            <div class="grid grid-cols-2 gap-3">
+                <button id="btn-create-room"
+                    class="bg-gradient-to-br from-blue-500 to-indigo-600 text-white p-4 rounded-xl font-bold text-sm flex flex-col items-center gap-2 hover:opacity-90 transition">
+                    <i class="fa-solid fa-plus-circle text-2xl"></i>
+                    สร้างห้องใหม่
+                    <span class="font-normal text-xs opacity-80">แชร์ Room ID ให้เพื่อน</span>
+                </button>
+                <button id="btn-join-room"
+                    class="bg-gradient-to-br from-emerald-500 to-teal-600 text-white p-4 rounded-xl font-bold text-sm flex flex-col items-center gap-2 hover:opacity-90 transition">
+                    <i class="fa-solid fa-right-to-bracket text-2xl"></i>
+                    เข้าร่วมห้อง
+                    <span class="font-normal text-xs opacity-80">ใส่ Room ID จากเพื่อน</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Step 2A: Host waiting -->
+        <div id="online-step-host" class="hidden text-center">
+            <div class="bg-blue-50 border border-blue-200 rounded-xl p-5 mb-4">
+                <p class="text-xs text-blue-500 font-semibold mb-2 uppercase tracking-wide">Room ID ของคุณ</p>
+                <div class="flex items-center gap-2">
+                    <span id="room-id-display" class="flex-grow text-2xl font-black text-blue-700 tracking-widest text-center bg-white border-2 border-blue-300 rounded-lg px-3 py-2">—</span>
+                    <button id="copy-room-id-btn" title="คัดลอก"
+                        class="bg-blue-100 hover:bg-blue-200 text-blue-700 px-3 py-2 rounded-lg text-sm font-bold transition">
+                        <i class="fa-solid fa-copy"></i>
+                    </button>
+                </div>
+            </div>
+            <div id="host-waiting-msg" class="flex items-center justify-center gap-2 text-slate-500 text-sm mb-4">
+                <i class="fa-solid fa-spinner animate-spin text-blue-400"></i>
+                รอเพื่อนเข้าร่วม...
+            </div>
+            <p class="text-xs text-slate-400">แชร์ Room ID ให้เพื่อนแล้วรอสักครู่</p>
+        </div>
+
+        <!-- Step 2B: Join room -->
+        <div id="online-step-join" class="hidden">
+            <p class="text-sm text-slate-600 mb-3 font-semibold">กรอก Room ID จากเพื่อน:</p>
+            <div class="flex gap-2 mb-4">
+                <input id="join-room-input" type="text" placeholder="เช่น ABC123"
+                    maxlength="20"
+                    class="flex-grow px-4 py-2.5 border-2 border-slate-200 rounded-xl focus:outline-none focus:border-emerald-400 text-lg font-bold tracking-widest uppercase text-center">
+                <button id="btn-connect-room"
+                    class="bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition">
+                    เชื่อมต่อ
+                </button>
+            </div>
+            <div id="join-status" class="text-center text-sm text-slate-400 min-h-[1.5rem]"></div>
+        </div>
+
+        <!-- Step 3: Connected -->
+        <div id="online-step-connected" class="hidden text-center">
+            <div class="text-5xl mb-3">🎉</div>
+            <h4 class="font-extrabold text-slate-800 text-lg mb-1">เชื่อมต่อสำเร็จ!</h4>
+            <p id="online-opponent-name" class="text-slate-500 text-sm mb-4">เชื่อมต่อกับเพื่อนแล้ว</p>
+            <div class="bg-slate-50 rounded-xl p-3 text-xs text-slate-500 mb-4">
+                <span id="online-color-info">กำลังจัดสรรสี...</span>
+            </div>
+            <button id="btn-start-online-game"
+                class="w-full bg-gradient-to-br from-blue-500 to-indigo-600 text-white py-3 rounded-xl font-bold text-sm hover:opacity-90 transition">
+                <i class="fa-solid fa-chess mr-2"></i> เริ่มเกม!
+            </button>
+            <p id="guest-waiting-start-msg" class="hidden text-center text-sm text-slate-400 mt-1">
+                <i class="fa-solid fa-spinner animate-spin mr-1 text-blue-400"></i> รอ Host กดเริ่มเกม...
+            </p>
+        </div>
+    </div>
+</div>
+
+<!-- Modal -->
+<div id="custom-modal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center">
+        <span id="modal-emoji" class="text-5xl mb-3 block">💡</span>
+        <h3 id="modal-title" class="text-lg font-bold text-slate-800 mb-2">แจ้งเตือน</h3>
+        <p id="modal-message" class="text-sm text-slate-500 mb-5 leading-relaxed"></p>
+        <button id="modal-close-btn"
+            class="bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold py-2.5 px-6 rounded-xl transition-all">
+            ตกลง
+        </button>
+    </div>
+</div>
+
+<script>
+// ============================================================
+//  CONFIG — แก้ค่านี้เป็น URL ของ Apps Script Web App ของคุณ
+// ============================================================
+const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxkeXiAbjGlhXo780MKKMZ2RWturyIDzNtrvOSZDzwyCMLBHGVTWKMmGzWhnO_yKPOmYA/exec";
+// ============================================================
+
+// Game state
+const chess = new Chess();
+const pieceTheme = {
+    w: { p:'🦴', r:'🏠', n:'🎾', b:'🥩', q:'🐕', k:'👑' },
+    b: { p:'🐟', r:'🐈', n:'🧶', b:'🥛', q:'🐈‍⬛', k:'🦁' }
+};
+let selectedSquare = null;
+let possibleMoves  = [];
+let myColor        = 'w';
+let isAiMode       = false;
+let isLocal2P      = false;
+let isOnlineMode   = false;
+let gameActive     = false;
+let scoreSaved     = false; // กันบันทึกคะแนนซ้ำในเกมเดียวกัน (เช่น resign/checkmate/disconnect ชนกัน)
+let player1Name    = '';
+let player2Name    = 'AI บอท';
+
+// PeerJS online state
+let peer           = null;
+let peerConn       = null;
+let isHost         = false;
+let onlineOpponentName = 'คู่แข่ง';
+
+// ---- DOM refs ----
+const $ = id => document.getElementById(id);
+const dom = {
+    splashScreen:        $('splash-screen'),
+    splashEnterBtn:      $('splash-enter-btn'),
+    statusDot:           $('status-dot'),
+    statusText:          $('status-text'),
+    musicToggleBtn:      $('music-toggle-btn'),
+    usernameInput:       $('username-input'),
+    saveUsernameBtn:     $('save-username-btn'),
+    userDisplayName:     $('user-display-name'),
+    playAiBtn:           $('play-ai-btn'),
+    playLocalBtn:        $('play-local-btn'),
+    refreshLbBtn:        $('refresh-lb-btn'),
+    lbBody:              $('sheets-leaderboard-body'),
+    lbLastUpdate:        $('lb-last-update'),
+    gameModeBadge:       $('game-mode-badge'),
+    gameStatusLabel:     $('game-status-label'),
+    activeGameActions:   $('active-game-actions'),
+    opponentsPanel:      $('opponents-panel'),
+    playerWhiteName:     $('player-white-name'),
+    playerBlackName:     $('player-black-name'),
+    chessboard:          $('chessboard'),
+    gameBoardSection:    $('game-board-section'),
+    resignBtn:           $('resign-btn'),
+    exitGameBtn:         $('exit-game-btn'),
+    checkmateBanner:     $('checkmate-banner'),
+    bannerEmoji:         $('banner-emoji'),
+    bannerTitle:         $('banner-title'),
+    bannerDesc:          $('banner-desc'),
+    bannerSheetNote:     $('banner-sheet-note'),
+    bannerCloseBtn:      $('banner-close-btn'),
+    customModal:         $('custom-modal'),
+    modalEmoji:          $('modal-emoji'),
+    modalTitle:          $('modal-title'),
+    modalMessage:        $('modal-message'),
+    modalCloseBtn:       $('modal-close-btn'),
+    // Online modal
+    onlineModal:         $('online-modal'),
+    onlineModalClose:    $('online-modal-close'),
+    stepChoose:          $('online-step-choose'),
+    stepHost:            $('online-step-host'),
+    stepJoin:            $('online-step-join'),
+    stepConnected:       $('online-step-connected'),
+    roomIdDisplay:       $('room-id-display'),
+    copyRoomIdBtn:       $('copy-room-id-btn'),
+    hostWaitingMsg:      $('host-waiting-msg'),
+    joinRoomInput:       $('join-room-input'),
+    joinStatus:          $('join-status'),
+    btnCreateRoom:       $('btn-create-room'),
+    btnJoinRoom:         $('btn-join-room'),
+    btnConnectRoom:      $('btn-connect-room'),
+    btnStartOnlineGame:  $('btn-start-online-game'),
+    guestWaitingStartMsg: $('guest-waiting-start-msg'),
+    onlineOpponentName:  $('online-opponent-name'),
+    onlineColorInfo:     $('online-color-info'),
+    playOnlineBtn:       $('play-online-btn'),
+};
+
+// ---- Utilities ----
+function escapeHtml(str) {
+    return String(str ?? '').replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[ch]));
+}
+function showModal(title, message, emoji='💡') {
+    dom.modalEmoji.innerText = emoji;
+    dom.modalTitle.innerText = title;
+    dom.modalMessage.innerText = message;
+    dom.customModal.classList.remove('hidden');
+}
+dom.modalCloseBtn.addEventListener('click', () => dom.customModal.classList.add('hidden'));
+
+function playSynthSound(type) {
+    try {
+        const ctx  = new (window.AudioContext || window.webkitAudioContext)();
+        const osc  = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain); gain.connect(ctx.destination);
+        const t = ctx.currentTime;
+        if (type === 'move') {
+            osc.type='triangle'; osc.frequency.setValueAtTime(300,t); osc.frequency.exponentialRampToValueAtTime(150,t+0.15);
+            gain.gain.setValueAtTime(0.15,t); gain.gain.exponentialRampToValueAtTime(0.01,t+0.15);
+            osc.start(); osc.stop(t+0.15);
+        } else if (type === 'capture') {
+            osc.type='sawtooth'; osc.frequency.setValueAtTime(120,t); osc.frequency.exponentialRampToValueAtTime(40,t+0.25);
+            gain.gain.setValueAtTime(0.25,t); gain.gain.exponentialRampToValueAtTime(0.01,t+0.25);
+            osc.start(); osc.stop(t+0.25);
+        } else if (type === 'check') {
+            osc.type='sine'; osc.frequency.setValueAtTime(600,t); osc.frequency.setValueAtTime(800,t+0.08);
+            gain.gain.setValueAtTime(0.2,t); gain.gain.exponentialRampToValueAtTime(0.01,t+0.2);
+            osc.start(); osc.stop(t+0.2);
+        } else if (type === 'gameover') {
+            osc.type='sine'; osc.frequency.setValueAtTime(400,t); osc.frequency.linearRampToValueAtTime(200,t+0.5);
+            gain.gain.setValueAtTime(0.3,t); gain.gain.exponentialRampToValueAtTime(0.01,t+0.5);
+            osc.start(); osc.stop(t+0.5);
+        }
+    } catch(e) {}
+}
+
+// ---- Google Sheets API via Apps Script (JSONP to bypass CORS) ----
+function sheetsRequest(params) {
+    if (!APPS_SCRIPT_URL || APPS_SCRIPT_URL.includes('YOUR_DEPLOYMENT')) return Promise.resolve(null);
+
+    return new Promise((resolve) => {
+        const cbName = '_gsCallback_' + Date.now();
+        const timeout = setTimeout(() => {
+            delete window[cbName];
+            if (script.parentNode) script.parentNode.removeChild(script);
+            console.warn('Sheets request timed out');
+            resolve(null);
+        }, 8000);
+
+        window[cbName] = (data) => {
+            clearTimeout(timeout);
+            delete window[cbName];
+            if (script.parentNode) script.parentNode.removeChild(script);
+            resolve(data);
+        };
+
+        const url = APPS_SCRIPT_URL + '?' + new URLSearchParams({ ...params, callback: cbName });
+        const script = document.createElement('script');
+        script.src = url;
+        script.onerror = () => {
+            clearTimeout(timeout);
+            delete window[cbName];
+            console.error('Sheets JSONP script error');
+            resolve(null);
+        };
+        document.head.appendChild(script);
+    });
+}
+
+async function loadLeaderboard() {
+    dom.statusDot.className = 'w-2.5 h-2.5 rounded-full bg-yellow-300 animate-pulse';
+    dom.statusText.innerText = 'กำลังโหลด Sheets...';
+
+    let data = null;
+    try {
+        data = await sheetsRequest({ action: 'getLeaderboard' });
+    } catch(e) {
+        data = null;
+    }
+
+    if (!data || data.error) {
+        dom.statusDot.className = 'w-2.5 h-2.5 rounded-full bg-red-400';
+        dom.statusText.innerText = 'ออฟไลน์ (ตั้งค่า URL ก่อน)';
+        renderLeaderboard(getMockData());
+        return;
+    }
+
+    dom.statusDot.className = 'w-2.5 h-2.5 rounded-full bg-green-400';
+    dom.statusText.innerText = 'เชื่อมต่อ Sheets แล้ว';
+    dom.lbLastUpdate.innerText = 'อัปเดต ' + new Date().toLocaleTimeString('th-TH');
+    renderLeaderboard(data.players || []);
+}
+
+async function saveScore(winnerName, loserName) {
+    if (scoreSaved) return; // กันบันทึกซ้ำ (เช่น checkmate กับ disconnect เกิดใกล้กัน)
+    scoreSaved = true;
+    // จำกัดความยาวชื่อกันส่งข้อมูลแปลกๆ ไป Sheets (การป้องกันที่แท้จริงต้องทำฝั่ง
+    // Apps Script ด้วย เพราะ URL นี้เป็น public endpoint ใครก็ยิง request ตรงได้)
+    winnerName = String(winnerName || '').trim().slice(0, 20) || 'ผู้เล่น';
+    loserName  = String(loserName  || '').trim().slice(0, 20) || 'ผู้เล่น';
+    dom.bannerSheetNote.innerHTML = '<i class="fa-solid fa-spinner animate-spin mr-1"></i> กำลังบันทึกลง Sheets...';
+    let result = null;
+    try {
+        result = await sheetsRequest({
+            action: 'saveScore',
+            winner: winnerName,
+            loser:  loserName,
+            ts:     Date.now()
+        });
+    } catch(e) {
+        result = null;
+    }
+    if (result && !result.error) {
+        dom.bannerSheetNote.innerHTML = '<i class="fa-solid fa-circle-check mr-1 text-green-300"></i> บันทึกคะแนนแล้ว!';
+        setTimeout(loadLeaderboard, 1500);
+    } else {
+        dom.bannerSheetNote.innerHTML = '<i class="fa-solid fa-triangle-exclamation mr-1 text-yellow-300"></i> ยังไม่ได้ตั้งค่า APPS_SCRIPT_URL';
+    }
+}
+
+function getMockData() {
+    return [
+        { name:'👑 ตูบสุดยอด',  wins:24, losses:2,  score:230 },
+        { name:'ทาสแมวพาสนุก',  wins:15, losses:8,  score:110 },
+        { name:'สุนัขบ๊อกๆ',    wins:12, losses:10, score:70  },
+    ];
+}
+
+function renderLeaderboard(players) {
+    dom.lbBody.innerHTML = '';
+    if (!players.length) {
+        dom.lbBody.innerHTML = `<tr><td class="bg-slate-100 text-center border-r border-slate-300 text-slate-400 py-2">1</td>
+            <td colspan="4" class="text-center py-4 text-slate-400 italic">ยังไม่มีสถิติ</td></tr>`;
+        return;
+    }
+    players.forEach((p, i) => {
+        const tr = document.createElement('tr');
+        tr.className = 'border-b border-slate-200 hover:bg-slate-50 transition-colors';
+        const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : '';
+        tr.innerHTML = `
+            <td class="bg-slate-100 text-center font-medium border-r border-slate-300 text-slate-400 py-1.5 text-xs">${i+1}</td>
+            <td class="px-3 py-1.5 border-r border-slate-300 font-semibold text-xs truncate max-w-[120px]">${medal} ${escapeHtml(p.name)}</td>
+            <td class="px-3 py-1.5 border-r border-slate-300 text-center text-emerald-600 font-bold text-xs">${p.wins||0}</td>
+            <td class="px-3 py-1.5 border-r border-slate-300 text-center text-red-500 text-xs">${p.losses||0}</td>
+            <td class="px-3 py-1.5 text-center text-[#0f9d58] font-black text-xs">${p.score||0}</td>`;
+        dom.lbBody.appendChild(tr);
+    });
+}
+
+// ---- Chess Board ----
+function getSquareName(col, row) { return String.fromCharCode(97+col) + (row+1); }
+
+function renderBoard() {
+    dom.chessboard.innerHTML = '';
+    const flipped = (myColor === 'b' && (isAiMode || isOnlineMode));
+    for (let r = 0; r < 8; r++) {
+        const row = flipped ? r : 7-r;
+        for (let c = 0; c < 8; c++) {
+            const col = flipped ? 7-c : c;
+            const sq  = getSquareName(col, row);
+            const piece = chess.get(sq);
+            const isDark = (row+col) % 2 === 0;
+            const sqEl = document.createElement('div');
+            sqEl.dataset.square = sq;
+            sqEl.className = `flex items-center justify-center relative cursor-pointer text-3xl md:text-4xl select-none transition-all duration-150 ${isDark ? 'bg-[#b88b4a]' : 'bg-[#e3c193]'}`;
+            if (selectedSquare === sq) sqEl.classList.add('selected-sq');
+            if (possibleMoves.includes(sq)) {
+                if (piece) {
+                    // ช่องนี้มีหมากศัตรู กินได้ -> แสดงกรอบแดงรอบตัวหมากแทนจุด
+                    const ring = document.createElement('div');
+                    ring.className = 'capture-ring z-30';
+                    sqEl.appendChild(ring);
+                } else {
+                    const dot = document.createElement('div');
+                    dot.className = 'dot-indicator absolute z-10';
+                    sqEl.appendChild(dot);
+                }
+            }
+            if (piece) {
+                const span = document.createElement('span');
+                span.className = 'z-20 transform hover:scale-110 transition-transform active:scale-90 inline-block';
+                span.innerText = pieceTheme[piece.color][piece.type];
+                sqEl.appendChild(span);
+                // ไฮไลท์คิงตอนถูกรุก ให้รู้ว่าต้องแก้รุกก่อนเดินตัวอื่น
+                if (piece.type === 'k' && piece.color === chess.turn() && chess.in_check()) {
+                    sqEl.classList.add('king-in-check');
+                }
+            }
+            if (col === (flipped ? 7 : 0)) {
+                const coord = document.createElement('span');
+                coord.className = 'absolute top-0.5 left-1 text-[9px] font-bold opacity-60 pointer-events-none text-slate-900';
+                coord.innerText = row+1;
+                sqEl.appendChild(coord);
+            }
+            if (row === (flipped ? 7 : 0)) {
+                const coord = document.createElement('span');
+                coord.className = 'absolute bottom-0.5 right-1 text-[9px] font-bold opacity-60 pointer-events-none text-slate-900';
+                coord.innerText = String.fromCharCode(97+col);
+                sqEl.appendChild(coord);
+            }
+            sqEl.addEventListener('click', () => handleSquareClick(sq));
+            dom.chessboard.appendChild(sqEl);
+        }
+    }
+}
+
+function handleSquareClick(sq) {
+    if (!gameActive) return;
+    if (isAiMode && chess.turn() === 'b') return;
+    // Online: only move on your color's turn
+    if (isOnlineMode && chess.turn() !== myColor) return;
+
+    const piece = chess.get(sq);
+    if (possibleMoves.includes(sq)) {
+        executeMove(selectedSquare, sq);
+        selectedSquare = null; possibleMoves = [];
+        return;
+    }
+    if (piece && piece.color === chess.turn()) {
+        selectedSquare = sq;
+        possibleMoves = chess.moves({ square: sq, verbose: true }).map(m => m.to);
+        renderBoard();
+    } else {
+        selectedSquare = null; possibleMoves = [];
+        renderBoard();
+    }
+}
+
+async function executeMove(from, to, fromRemote = false) {
+    const isCapture = chess.get(to) !== null;
+    const piece = chess.get(from);
+    const moveObj = { from, to };
+    if (piece && piece.type === 'p' && (to.endsWith('8') || to.endsWith('1'))) moveObj.promotion = 'q';
+    const move = chess.move(moveObj);
+    if (move) {
+        playSynthSound(isCapture ? 'capture' : chess.in_check() ? 'check' : 'move');
+        renderBoard();
+        updateStatusUI();
+        // Send move to opponent in online mode
+        if (isOnlineMode && !fromRemote && peerConn) {
+            peerConn.send({ type: 'move', from, to });
+        }
+        if (!chess.game_over() && isAiMode) setTimeout(triggerAiMove, 550);
+    }
+}
+
+function triggerAiMove() {
+    if (chess.game_over() || !gameActive) return;
+    const moves = chess.moves({ verbose: true });
+    const pieceValues = { p:10, n:30, b:30, r:50, q:90, k:900 };
+    let best = null, bestVal = -99999;
+    moves.forEach(m => {
+        let s = 0;
+        if (m.captured) s += pieceValues[m.captured] * 1.5;
+        if (chess.get(m.from)?.type === 'q' && !m.captured) s -= 5;
+        chess.move(m);
+        if (chess.in_check()) s += 8;
+        chess.undo();
+        if (s > bestVal) { bestVal = s; best = m; }
+    });
+    if (!best || Math.random() < 0.15) best = moves[Math.floor(Math.random() * moves.length)];
+    chess.move(best);
+    playSynthSound(best.captured ? 'capture' : 'move');
+    renderBoard();
+    updateStatusUI();
+}
+
+function updateStatusUI() {
+    if (chess.game_over()) {
+        playSynthSound('gameover');
+        let emoji = '🏆', title = 'จบเกม!', desc = '';
+        let winnerName = '', loserName = '';
+        if (chess.in_checkmate()) {
+            const loser = chess.turn();
+            const winner = loser === 'w' ? 'ดำ' : 'ขาว';
+            desc = `ฝั่ง${winner === 'ดำ' ? 'เหมียว 🐈' : 'ตูบ 🐶'} ชนะด้วยรุกฆาต!`;
+            if (isOnlineMode) {
+                winnerName = (loser !== myColor) ? player1Name : onlineOpponentName;
+                loserName  = (loser === myColor) ? player1Name : onlineOpponentName;
+            } else {
+                winnerName = winner === 'ดำ' ? (isLocal2P ? player2Name : 'AI บอท') : player1Name;
+                loserName  = winner === 'ดำ' ? player1Name : (isLocal2P ? player2Name : 'AI บอท');
+            }
+        } else if (chess.in_draw()) {
+            emoji = '🤝'; title = 'เสมอกัน!'; desc = 'ไม่มีผู้ชนะในเกมนี้';
+        } else if (chess.in_stalemate()) {
+            emoji = '😐'; title = 'Stalemate!'; desc = 'ไม่สามารถเดินต่อได้';
+        }
+        dom.bannerEmoji.innerText = emoji;
+        dom.bannerTitle.innerText = title;
+        dom.bannerDesc.innerText  = desc;
+        dom.checkmateBanner.classList.remove('hidden');
+        gameActive = false;
+        if (winnerName && loserName && !isAiMode) {
+            // ในโหมดออนไลน์ ทั้งสองฝั่งจะเช็ค checkmate พร้อมกัน
+            // ให้ host เป็นคนเดียวที่ยิงบันทึกคะแนน ป้องกันบันทึกซ้ำ 2 ครั้ง
+            if (!isOnlineMode || isHost) {
+                saveScore(winnerName, loserName);
+            } else {
+                dom.bannerSheetNote.innerHTML = '<i class="fa-solid fa-circle-check mr-1 text-green-300"></i> รอ Host บันทึกคะแนน...';
+                setTimeout(loadLeaderboard, 2000);
+            }
+        } else if (winnerName && isAiMode && winnerName === player1Name) {
+            saveScore(player1Name, 'AI บอท');
+        } else if (winnerName && isAiMode && winnerName !== player1Name) {
+            dom.bannerSheetNote.innerText = '(แพ้ AI ไม่นับคะแนน)';
+        }
+        return;
+    }
+    const turn = chess.turn();
+    const checkWarning = chess.in_check()
+        ? `<span class="text-red-500 font-extrabold ml-1">⚠️ รุก! ต้องป้องกันคิงก่อนเดินตัวอื่น</span>`
+        : '';
+    if (isOnlineMode) {
+        const myTurn = turn === myColor;
+        dom.gameStatusLabel.innerHTML = (myTurn
+            ? `<span class="text-blue-500 animate-pulse">●</span> ตาของคุณ!`
+            : `<span class="text-slate-400 animate-pulse">●</span> รอ ${onlineOpponentName}...`) + checkWarning;
+    } else if (isLocal2P) {
+        dom.gameStatusLabel.innerHTML = `<span class="${turn==='w'?'text-amber-500':'text-slate-600'} animate-pulse">●</span> ตา${turn==='w'?'ตูบ (ขาว)':'เหมียว (ดำ)'}` + checkWarning;
+    } else {
+        if (turn === 'w') {
+            dom.gameStatusLabel.innerHTML = `<span class="text-amber-500 animate-pulse">●</span> ตาของคุณ (ตูบขาว)` + checkWarning;
+        } else {
+            dom.gameStatusLabel.innerHTML = `<span class="text-slate-400 animate-pulse">●</span> AI กำลังคิด...`;
+        }
+    }
+}
+
+// ---- Background Music (เสียงเบาๆ, generative loop ไม่ใช้ไฟล์ภายนอก) ----
+let musicCtx     = null;
+let musicGain    = null;
+let musicOn      = true;
+let musicTimer   = null;
+let musicStep    = 0;
+let musicStarted = false;
+// เมโลดี้วนแบบนุ่มๆ โทน C major สบายๆ
+const musicNotes = [261.63, 293.66, 329.63, 392.00, 329.63, 392.00, 440.00, 392.00, 329.63, 293.66];
+
+function ensureMusicCtx() {
+    if (!musicCtx) {
+        musicCtx = new (window.AudioContext || window.webkitAudioContext)();
+        musicGain = musicCtx.createGain();
+        musicGain.gain.value = 0.035; // เบาๆ ไม่กวนเกม
+        musicGain.connect(musicCtx.destination);
+    }
+}
+
+function playMusicNote(freq, time, dur) {
+    const osc = musicCtx.createOscillator();
+    const g   = musicCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    g.gain.setValueAtTime(0, time);
+    g.gain.linearRampToValueAtTime(1, time + 0.08);
+    g.gain.linearRampToValueAtTime(0, time + dur);
+    osc.connect(g); g.connect(musicGain);
+    osc.start(time);
+    osc.stop(time + dur + 0.05);
+}
+
+function scheduleMusicLoop() {
+    if (!musicOn || !musicCtx) return;
+    const now = musicCtx.currentTime;
+    const noteDur = 0.9;
+    const lookahead = 4; // schedule ทีละ 4 ตัวโน้ตล่วงหน้า
+    for (let i = 0; i < lookahead; i++) {
+        playMusicNote(musicNotes[musicStep % musicNotes.length], now + i * noteDur, noteDur * 0.85);
+        musicStep++;
+    }
+    musicTimer = setTimeout(scheduleMusicLoop, lookahead * noteDur * 1000 - 80);
+}
+
+function updateMusicBtnIcon() {
+    dom.musicToggleBtn.innerHTML = musicOn
+        ? '<i class="fa-solid fa-music"></i>'
+        : '<i class="fa-solid fa-volume-xmark"></i>';
+}
+
+function startBgMusic() {
+    ensureMusicCtx();
+    if (musicCtx.state === 'suspended') musicCtx.resume();
+    musicOn = true;
+    musicStarted = true;
+    if (!musicTimer) scheduleMusicLoop();
+    updateMusicBtnIcon();
+}
+
+function stopBgMusic() {
+    musicOn = false;
+    clearTimeout(musicTimer);
+    musicTimer = null;
+    updateMusicBtnIcon();
+}
+
+dom.musicToggleBtn.addEventListener('click', () => {
+    if (musicOn) stopBgMusic(); else startBgMusic();
+});
+
+// ---- Splash / Intro Screen ----
+// เพลงเริ่มทันทีตอนผู้เล่นกดปุ่ม "เข้าสู่เกม" (เป็น user gesture ชัดเจน
+// จึงไม่ถูกเบราว์เซอร์บล็อก autoplay)
+dom.splashEnterBtn.addEventListener('click', () => {
+    if (musicOn) startBgMusic();
+    dom.splashScreen.classList.add('splash-hide');
+    setTimeout(() => dom.splashScreen.remove(), 550);
+});
+
+
+let username = localStorage.getItem('dogcat_username') || 'ผู้เล่น_' + Math.floor(Math.random()*9000+1000);
+dom.usernameInput.value = username;
+dom.userDisplayName.innerText = username;
+player1Name = username;
+
+dom.saveUsernameBtn.addEventListener('click', () => {
+    const v = dom.usernameInput.value.trim();
+    if (!v) { showModal('ชื่อว่าง', 'กรุณาใส่ชื่อก่อน', '⚠️'); return; }
+    username = v; player1Name = v;
+    localStorage.setItem('dogcat_username', username);
+    dom.userDisplayName.innerText = username;
+    showModal('บันทึกแล้ว', `ชื่อของคุณคือ "${username}"`, '✅');
+});
+
+// ---- Start Game ----
+function startGame(mode, colorAssigned) {
+    chess.reset();
+    selectedSquare = null; possibleMoves = [];
+    gameActive = true;
+    scoreSaved = false;
+    isAiMode   = (mode === 'ai');
+    isLocal2P  = (mode === 'local');
+    isOnlineMode = (mode === 'online');
+    player1Name = username;
+    player2Name = isAiMode ? 'AI บอท' : isOnlineMode ? onlineOpponentName : 'ผู้เล่น 2';
+
+    if (isOnlineMode) {
+        myColor = colorAssigned || 'w';
+    } else {
+        myColor = 'w';
+    }
+
+    const badgeText = isAiMode ? 'โหมด AI บอท' : isLocal2P ? 'โหมด 2 ผู้เล่น' : '🌐 โหมดออนไลน์';
+    const badgeClass = isAiMode ? 'bg-slate-700 text-slate-100' : isOnlineMode ? 'bg-blue-600 text-white' : 'bg-amber-100 text-amber-800';
+    dom.gameModeBadge.innerText = badgeText;
+    dom.gameModeBadge.className = `${badgeClass} font-bold px-3 py-1 rounded-full text-xs uppercase`;
+    dom.activeGameActions.classList.remove('hidden');
+    dom.activeGameActions.classList.add('flex');
+    dom.opponentsPanel.classList.remove('hidden');
+    dom.opponentsPanel.classList.add('grid');
+
+    if (isOnlineMode) {
+        const iAmWhite = myColor === 'w';
+        dom.playerWhiteName.innerText = iAmWhite ? `${player1Name} (คุณ)` : onlineOpponentName;
+        dom.playerBlackName.innerText = iAmWhite ? onlineOpponentName : `${player1Name} (คุณ)`;
+    } else {
+        dom.playerWhiteName.innerText = `${player1Name} (คุณ)`;
+        dom.playerBlackName.innerText = isLocal2P ? 'ผู้เล่น 2' : 'AI บอท 🤖';
+    }
+    dom.checkmateBanner.classList.add('hidden');
+    renderBoard();
+    updateStatusUI();
+    // เลื่อนจอไปที่บอร์ดเกมให้อัตโนมัติ ไม่ต้องเลื่อนหาเอง
+    setTimeout(() => {
+        dom.gameBoardSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 100);
+}
+
+// ---- Online resign: notify opponent ----
+function onlineResign() {
+    if (peerConn) peerConn.send({ type: 'resign', name: player1Name });
+}
+
+// =====================================================
+//  ONLINE MULTIPLAYER — WebSocket Signaling + WebRTC
+//  ใช้ wss://peerjs.com (official) พร้อม TURN server
+// =====================================================
+
+function generateRoomId() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let id = '';
+    for (let i = 0; i < 6; i++) id += chars[Math.floor(Math.random() * chars.length)];
+    return id;
+}
+
+function showOnlineStep(step) {
+    ['choose','host','join','connected'].forEach(s =>
+        dom['step' + s.charAt(0).toUpperCase() + s.slice(1)].classList.add('hidden'));
+    dom['step' + step.charAt(0).toUpperCase() + step.slice(1)].classList.remove('hidden');
+}
+
+// Better PeerJS config — uses official peerjs.com cloud server (more stable)
+function makePeer(id) {
+    const cfg = {
+        host: '0.peerjs.com',
+        port: 443,
+        path: '/',
+        secure: true,
+        debug: 0,
+        config: {
+            iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' },
+                { urls: 'stun:stun2.l.google.com:19302' },
+                { urls: 'stun:stun3.l.google.com:19302' },
+                { urls: 'stun:stun4.l.google.com:19302' },
+                {
+                    urls: 'turn:openrelay.metered.ca:80',
+                    username: 'openrelayproject',
+                    credential: 'openrelayproject'
+                },
+                {
+                    urls: 'turn:openrelay.metered.ca:443',
+                    username: 'openrelayproject',
+                    credential: 'openrelayproject'
+                },
+                {
+                    urls: 'turn:openrelay.metered.ca:443?transport=tcp',
+                    username: 'openrelayproject',
+                    credential: 'openrelayproject'
+                }
+            ],
+            iceCandidatePoolSize: 10
+        }
+    };
+    return id ? new Peer('dogcat-' + id, cfg) : new Peer(cfg);
+}
+
+function setupConnHandlers(conn) {
+    peerConn = conn;
+    conn.on('data', (data) => {
+        if (data.type === 'hello') {
+            onlineOpponentName = data.name || 'คู่แข่ง';
+            dom.onlineOpponentName.innerText = `เชื่อมต่อกับ "${onlineOpponentName}" แล้ว!`;
+            if (isHost) {
+                dom.onlineColorInfo.innerHTML = `คุณเล่น <strong>ฝั่งตูบ (ขาว) 🐶</strong> — ${escapeHtml(onlineOpponentName)} เล่น ฝั่งเหมียว (ดำ) 🐈`;
+                conn.send({ type: 'color', yourColor: 'b', opponentName: username });
+            }
+            dom.btnStartOnlineGame.classList.toggle('hidden', !isHost);
+            dom.guestWaitingStartMsg.classList.toggle('hidden', isHost);
+            showOnlineStep('connected');
+        }
+        if (data.type === 'color') {
+            myColor = data.yourColor;
+            onlineOpponentName = data.opponentName || 'เจ้าบ้าน';
+            dom.onlineOpponentName.innerText = `เชื่อมต่อกับ "${onlineOpponentName}" แล้ว!`;
+            dom.onlineColorInfo.innerHTML = myColor === 'w'
+                ? `คุณเล่น <strong>ฝั่งตูบ (ขาว) 🐶</strong>`
+                : `คุณเล่น <strong>ฝั่งเหมียว (ดำ) 🐈</strong>`;
+            dom.btnStartOnlineGame.classList.toggle('hidden', !isHost);
+            dom.guestWaitingStartMsg.classList.toggle('hidden', isHost);
+            showOnlineStep('connected');
+        }
+        if (data.type === 'startGame') {
+            dom.onlineModal.classList.add('hidden');
+            startGame('online', myColor);
+            showModal('เกมเริ่มแล้ว!', myColor === 'w' ? 'คุณเล่นฝั่งตูบ (ขาว) ก่อน!' : 'รอฝั่งตูบเดินก่อน...', myColor === 'w' ? '🐶' : '🐈');
+        }
+        if (data.type === 'move') {
+            executeMove(data.from, data.to, true);
+        }
+        if (data.type === 'resign') {
+            gameActive = false;
+            dom.bannerEmoji.innerText = '🏳️';
+            dom.bannerTitle.innerText = `${data.name} ยอมแพ้!`;
+            dom.bannerDesc.innerText  = `คุณชนะเพราะ ${data.name} ยอมแพ้`;
+            dom.bannerSheetNote.innerHTML = '';
+            dom.checkmateBanner.classList.remove('hidden');
+            playSynthSound('gameover');
+            saveScore(player1Name, data.name);
+        }
+        if (data.type === 'disconnect') {
+            if (gameActive) { gameActive = false; showModal('คู่แข่งออกจากเกม', `${onlineOpponentName} ออกจากเกมแล้ว`, '🔌'); }
+        }
+    });
+    conn.on('close', () => {
+        if (gameActive && isOnlineMode) { gameActive = false; showModal('การเชื่อมต่อขาด', 'คู่แข่งออกจากเกมแล้ว', '🔌'); }
+    });
+}
+
+function destroyPeer() {
+    if (peerConn) { try { peerConn.send({ type: 'disconnect' }); peerConn.close(); } catch(e){} peerConn = null; }
+    if (peer) { try { peer.destroy(); } catch(e){} peer = null; }
+}
+
+// ---- Online Modal UI ----
+dom.playOnlineBtn.addEventListener('click', () => {
+    showOnlineStep('choose');
+    dom.onlineModal.classList.remove('hidden');
+});
+dom.onlineModalClose.addEventListener('click', () => {
+    if (peerConn && peerConn.open) {
+        if (!confirm('คุณเชื่อมต่อกับคู่แข่งอยู่ — ปิดหน้าต่างนี้จะตัดการเชื่อมต่อ ต้องการดำเนินการต่อหรือไม่?')) return;
+    }
+    dom.onlineModal.classList.add('hidden');
+    destroyPeer();
+});
+
+dom.btnCreateRoom.addEventListener('click', () => {
+    showOnlineStep('host');
+    destroyPeer();
+    isHost = true;
+    myColor = 'w';
+
+    const roomId = generateRoomId();
+    dom.roomIdDisplay.innerText = roomId; // show immediately
+    dom.hostWaitingMsg.innerHTML = '<i class="fa-solid fa-spinner animate-spin text-blue-400"></i> กำลังเชื่อมต่อ...';
+
+    peer = makePeer(roomId);
+
+    const openTimeout = setTimeout(() => {
+        dom.hostWaitingMsg.innerHTML = `<span class="text-red-500"><i class="fa-solid fa-triangle-exclamation mr-1"></i>เชื่อมต่อล้มเหลว — <button id="retry-host-btn" class="underline font-bold">ลองใหม่</button></span>`;
+        document.getElementById('retry-host-btn')?.addEventListener('click', () => dom.btnCreateRoom.click());
+    }, 10000);
+
+    peer.on('open', () => {
+        clearTimeout(openTimeout);
+        dom.hostWaitingMsg.innerHTML = '<i class="fa-solid fa-spinner animate-spin text-blue-400"></i> รอเพื่อนเข้าร่วม...';
+    });
+    peer.on('connection', (conn) => {
+        clearTimeout(openTimeout);
+        dom.hostWaitingMsg.innerHTML = '<i class="fa-solid fa-circle-check text-green-500 mr-1"></i> เพื่อนเข้าร่วมแล้ว!';
+        setupConnHandlers(conn);
+        conn.on('open', () => conn.send({ type: 'hello', name: username }));
+    });
+    peer.on('error', (err) => {
+        clearTimeout(openTimeout);
+        const msg = err.type === 'unavailable-id' ? 'Room ซ้ำ กำลังสร้างใหม่...' : `ผิดพลาด (${err.type})`;
+        dom.hostWaitingMsg.innerHTML = `<span class="text-red-500">${msg}</span>`;
+        if (err.type === 'unavailable-id') setTimeout(() => dom.btnCreateRoom.click(), 800);
+    });
+});
+
+dom.copyRoomIdBtn.addEventListener('click', () => {
+    navigator.clipboard.writeText(dom.roomIdDisplay.innerText).then(() => {
+        dom.copyRoomIdBtn.innerHTML = '<i class="fa-solid fa-check"></i>';
+        setTimeout(() => { dom.copyRoomIdBtn.innerHTML = '<i class="fa-solid fa-copy"></i>'; }, 1500);
+    });
+});
+
+dom.btnJoinRoom.addEventListener('click', () => {
+    showOnlineStep('join');
+    dom.joinRoomInput.value = '';
+    dom.joinStatus.innerText = '';
+    dom.btnConnectRoom.disabled = false;
+    setTimeout(() => dom.joinRoomInput.focus(), 100);
+});
+
+// Allow pressing Enter to connect
+dom.joinRoomInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') dom.btnConnectRoom.click();
+});
+
+dom.btnConnectRoom.addEventListener('click', () => {
+    const rawId = dom.joinRoomInput.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (rawId.length < 4) { dom.joinStatus.innerHTML = '<span class="text-red-500">Room ID ไม่ถูกต้อง</span>'; return; }
+
+    const roomId = 'dogcat-' + rawId;
+    dom.joinStatus.innerHTML = '<i class="fa-solid fa-spinner animate-spin mr-1 text-blue-400"></i> กำลังเชื่อมต่อ...';
+    dom.btnConnectRoom.disabled = true;
+    destroyPeer();
+    isHost = false;
+
+    let connected = false;
+
+    peer = makePeer(null); // guest has no fixed ID
+
+    const serverTimeout = setTimeout(() => {
+        if (!connected) {
+            dom.joinStatus.innerHTML = '<span class="text-red-500">เชื่อมต่อ server ไม่ได้ — ลองใหม่</span>';
+            dom.btnConnectRoom.disabled = false;
+            destroyPeer();
+        }
+    }, 8000);
+
+    peer.on('open', () => {
+        clearTimeout(serverTimeout);
+        dom.joinStatus.innerHTML = '<i class="fa-solid fa-spinner animate-spin mr-1 text-blue-400"></i> กำลังหาห้อง...';
+        const conn = peer.connect(roomId, { reliable: true });
+        setupConnHandlers(conn);
+
+        const connTimeout = setTimeout(() => {
+            if (!connected) {
+                dom.joinStatus.innerHTML = '<span class="text-red-500">ไม่พบห้อง — ตรวจสอบ Room ID อีกครั้ง</span>';
+                dom.btnConnectRoom.disabled = false;
+            }
+        }, 8000);
+
+        conn.on('open', () => {
+            connected = true;
+            clearTimeout(connTimeout);
+            dom.joinStatus.innerHTML = '<i class="fa-solid fa-circle-check text-green-500 mr-1"></i> เชื่อมต่อสำเร็จ!';
+            conn.send({ type: 'hello', name: username });
+        });
+    });
+
+    peer.on('error', (err) => {
+        clearTimeout(serverTimeout);
+        connected = true;
+        const msg = err.type === 'peer-unavailable'
+            ? 'ไม่พบห้อง — ตรวจสอบ Room ID อีกครั้ง'
+            : err.type === 'network'
+            ? 'ปัญหาเครือข่าย — ตรวจสอบอินเทอร์เน็ต'
+            : `ผิดพลาด (${err.type})`;
+        dom.joinStatus.innerHTML = `<span class="text-red-500">${msg}</span>`;
+        dom.btnConnectRoom.disabled = false;
+    });
+});
+
+dom.btnStartOnlineGame.addEventListener('click', () => {
+    if (!peerConn) return;
+    if (!isHost) return; // กันไว้อีกชั้น เผื่อ guest กดได้ด้วยวิธีอื่น
+    // Host เท่านั้นที่กดเริ่มเกม แล้วแจ้งอีกฝั่งให้เริ่มพร้อมกัน
+    peerConn.send({ type: 'startGame' });
+    dom.onlineModal.classList.add('hidden');
+    startGame('online', myColor);
+    showModal('เกมเริ่มแล้ว!', myColor === 'w' ? 'คุณเล่นฝั่งตูบ (ขาว) ก่อน!' : 'รอฝั่งตูบเดินก่อน...', myColor === 'w' ? '🐶' : '🐈');
+});
+
+dom.playAiBtn.addEventListener('click', () => {
+    destroyPeer();
+    startGame('ai');
+    showModal('เริ่มสู้ AI!', 'คุณเล่นฝั่งตูบ (ขาว) AI เล่นฝั่งเหมียว (ดำ) โชคดี!', '🤖');
+});
+dom.playLocalBtn.addEventListener('click', () => {
+    destroyPeer();
+    startGame('local');
+    showModal('2 ผู้เล่น!', 'ผลัดกันเล่นบนหน้าจอเดียวกัน คะแนนจะบันทึกเมื่อจบเกม', '🎮');
+});
+
+dom.resignBtn.addEventListener('click', () => {
+    if (!gameActive) return;
+    let winner, loser;
+    if (isOnlineMode) {
+        loser  = player1Name;
+        winner = onlineOpponentName;
+    } else if (isLocal2P) {
+        // เช็คจากตาเดินจริง ไม่ใช่ myColor (เพราะ myColor คงที่ 'w' ตลอดในโหมดนี้)
+        const turn = chess.turn();
+        loser  = turn === 'w' ? player1Name : player2Name;
+        winner = turn === 'w' ? player2Name : player1Name;
+    } else {
+        loser  = player1Name;
+        winner = player2Name; // AI
+    }
+    dom.bannerEmoji.innerText = '🏳️';
+    dom.bannerTitle.innerText = 'ยอมแพ้!';
+    dom.bannerDesc.innerText  = `${loser} ขอยอมแพ้`;
+    dom.checkmateBanner.classList.remove('hidden');
+    gameActive = false;
+    if (isOnlineMode) {
+        onlineResign();
+        dom.bannerSheetNote.innerText = '';
+    } else if (isLocal2P) {
+        saveScore(winner, loser);
+    } else {
+        dom.bannerSheetNote.innerText = '(ยอมแพ้ AI ไม่นับคะแนน)';
+    }
+});
+
+dom.exitGameBtn.addEventListener('click', () => {
+    gameActive = false; isAiMode = false; isLocal2P = false; isOnlineMode = false;
+    selectedSquare = null; possibleMoves = [];
+    destroyPeer();
+    chess.reset();
+    dom.activeGameActions.classList.add('hidden');
+    dom.activeGameActions.classList.remove('flex');
+    dom.opponentsPanel.classList.add('hidden');
+    dom.opponentsPanel.classList.remove('grid');
+    dom.checkmateBanner.classList.add('hidden');
+    dom.gameModeBadge.innerText = 'ยังไม่ได้เลือกโหมด';
+    dom.gameModeBadge.className = 'bg-slate-100 text-slate-700 font-bold px-3 py-1 rounded-full text-xs uppercase';
+    dom.gameStatusLabel.innerText = 'ออกจากเกมแล้ว';
+    renderBoard();
+});
+
+dom.bannerCloseBtn.addEventListener('click', () => dom.checkmateBanner.classList.add('hidden'));
+dom.refreshLbBtn.addEventListener('click', loadLeaderboard);
+
+// Init
+updateMusicBtnIcon();
+renderBoard();
+loadLeaderboard();
+</script>
+</body>
+</html>
